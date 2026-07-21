@@ -24,7 +24,7 @@
         "source": "https://github.com/kozmonos/vertex-ai"
     },
     "require": {
-        "php": "^8.2",
+        "php": "^8.3",
         "google/auth": "^1.47",
         "google/cloud-storage": "^1.46",
         "google/cloud-ai-platform": "^1.62",

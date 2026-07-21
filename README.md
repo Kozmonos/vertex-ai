@@ -1,5 +1,7 @@
 # kozmonos/vertex-ai
 
+[![CI](https://github.com/Kozmonos/vertex-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Kozmonos/vertex-ai/actions/workflows/ci.yml)
+
 Framework-agnostic Vertex AI client for PHP: on-demand Gemini/Imagen/Veo, Google Cloud TTS, Deepgram STT, and Vertex batch prediction jobs (JSONL + GCS).
 
 ## Install
