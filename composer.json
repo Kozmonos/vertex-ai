@@ -44,13 +44,22 @@
             "Kozmonos\\VertexAi\\Tests\\": "tests/"
         },
         "files": [
-            "tests/Support/helpers.php"
+            "tests/Support/helpers.php",
+            "tests/Support/integration.php"
         ]
     },
     "scripts": {
-        "test": "pest",
+        "test": "pest --exclude-group=integration",
+        "test:integration": "pest --group=integration --exclude-group=slow",
+        "test:integration:all": "pest --group=integration",
+        "test:all": "pest",
         "analyse": "phpstan analyse -c phpstan.neon",
         "audit": "composer audit"
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "1.0.x-dev"
+        }
     },
     "config": {
         "sort-packages": true,

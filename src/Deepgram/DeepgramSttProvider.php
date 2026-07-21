@@ -8,6 +8,7 @@ use GuzzleHttp\Client;
 use Kozmonos\VertexAi\Contracts\SpeechToTextProvider;
 use Kozmonos\VertexAi\Data\TranscriptResult;
 use Kozmonos\VertexAi\Exceptions\AiProviderException;
+use Psr\Http\Message\ResponseInterface;
 
 final class DeepgramSttProvider implements SpeechToTextProvider
 {
@@ -30,6 +31,27 @@ final class DeepgramSttProvider implements SpeechToTextProvider
             'http_errors' => false,
         ]);
 
+        return $this->transcriptFromResponse($response);
+    }
+
+    public function transcribeContents(string $audioContents, string $contentType = 'audio/mpeg'): TranscriptResult
+    {
+        $response = ($this->client ?? new Client())->post($this->endpoint.'?model=nova-2', [
+            'headers' => [
+                'Authorization' => 'Token '.$this->apiKey,
+                'Accept' => 'application/json',
+                'Content-Type' => $contentType,
+            ],
+            'body' => $audioContents,
+            'timeout' => $this->timeout,
+            'http_errors' => false,
+        ]);
+
+        return $this->transcriptFromResponse($response);
+    }
+
+    private function transcriptFromResponse(ResponseInterface $response): TranscriptResult
+    {
         if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
             throw new AiProviderException('Deepgram transcription request failed: '.(string) $response->getBody());
         }

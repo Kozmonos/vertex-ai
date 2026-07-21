@@ -19,6 +19,12 @@ use Kozmonos\VertexAi\Usage\UsageMetrics;
 use Kozmonos\VertexAi\Usage\VertexUsageMetadata;
 use Kozmonos\VertexAi\Vertex\VertexBatchService;
 use Kozmonos\VertexAi\Vertex\VertexConfig;
+use Kozmonos\VertexAi\Vertex\VertexGeminiTtsProvider;
+use Kozmonos\VertexAi\Vertex\VertexVideoProvider;
+use Kozmonos\VertexAi\Support\AiModelRegistry;
+use Kozmonos\VertexAi\Contracts\VertexHttpTransportInterface;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Request;
 
 it('identifies terminal vertex batch states', function (): void {
     expect(VertexBatchJobState::isTerminal('JOB_STATE_SUCCEEDED'))->toBeTrue()
@@ -171,4 +177,103 @@ it('tracks image and duration usage metrics', function () {
             'duration_seconds' => 8.0,
             'with_audio' => false,
         ]);
+});
+
+it('uses the global cloud text to speech endpoint for gemini tts when vertex location is global', function () {
+    $history = [];
+    $stack = HandlerStack::create(new MockHandler([
+        new Response(200, [], json_encode(['audioContent' => 'QUFB'], JSON_THROW_ON_ERROR)),
+    ]));
+    $stack->push(Middleware::history($history));
+
+    $config = VertexConfig::fromArray([
+        'vertex' => [
+            'project_id' => 'demo',
+            'location' => 'global',
+            'credentials_path' => '',
+            'batch' => ['gcs_bucket' => ''],
+        ],
+    ]);
+
+    $provider = new VertexGeminiTtsProvider(
+        tokenProvider: new StaticAccessTokenProvider('token'),
+        voices: new ArrayTtsVoiceCatalog([[
+            'id' => 'vertex-achernar',
+            'provider' => 'vertex',
+            'model' => 'gemini-3.1-flash-tts-preview',
+            'voice_id' => 'Achernar',
+            'language' => 'en',
+            'locale' => 'en-US',
+            'speed' => 1.0,
+        ]]),
+        config: $config,
+        client: new Client(['handler' => $stack]),
+    );
+
+    $provider->synthesize('hello', 'vertex-achernar');
+
+    /** @var Request $request */
+    $request = $history[0]['request'];
+
+    expect((string) $request->getUri())->toBe('https://texttospeech.googleapis.com/v1/text:synthesize');
+});
+
+it('polls veo predict long running operations until a gcs uri is returned', function () {
+    $transport = new class implements VertexHttpTransportInterface
+    {
+        public int $fetchCalls = 0;
+
+        public function generateContent(string $modelResource, array $body): array
+        {
+            return [];
+        }
+
+        public function predict(string $modelResource, array $body): array
+        {
+            return [];
+        }
+
+        public function predictLongRunning(string $modelResource, array $body): array
+        {
+            expect($modelResource)->toBe('publishers/google/models/veo-3.1-fast-generate-001')
+                ->and($body['instances'][0]['prompt'])->toBe('A red balloon')
+                ->and($body['parameters']['storageUri'])->toBe('gs://bucket/veo-output/')
+                ->and($body['parameters']['durationSeconds'])->toBe(4)
+                ->and($body['parameters']['sampleCount'])->toBe(1);
+
+            return [
+                'name' => 'projects/demo/locations/us-central1/publishers/google/models/veo-3.1-fast-generate-001/operations/op-1',
+            ];
+        }
+
+        public function fetchPredictOperation(string $modelResource, array $body): array
+        {
+            $this->fetchCalls++;
+
+            return [
+                'done' => true,
+                'response' => [
+                    'videos' => [
+                        ['gcsUri' => 'gs://bucket/veo-output/sample_0.mp4', 'mimeType' => 'video/mp4'],
+                    ],
+                ],
+            ];
+        }
+    };
+
+    $registry = new AiModelRegistry(require dirname(__DIR__, 2).'/config/vertex-ai.php');
+    $provider = new VertexVideoProvider($transport, $registry, pollSleepSeconds: 0);
+
+    $result = $provider->generateVideo(
+        prompt: 'A red balloon',
+        modelId: 'veo-3.1-fast-vertex',
+        durationSeconds: 4,
+        options: [
+            'aspect_ratio' => '16:9',
+            'storage_uri' => 'gs://bucket/veo-output/',
+        ],
+    );
+
+    expect($result->videoUrl)->toBe('gs://bucket/veo-output/sample_0.mp4')
+        ->and($transport->fetchCalls)->toBe(1);
 });

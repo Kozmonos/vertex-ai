@@ -26,7 +26,7 @@ final class VertexHttpTransport implements VertexHttpTransportInterface
      */
     public function generateContent(string $modelResource, array $body): array
     {
-        return $this->post($modelResource, $body, false);
+        return $this->post($modelResource, $body, 'generateContent');
     }
 
     /**
@@ -35,14 +35,32 @@ final class VertexHttpTransport implements VertexHttpTransportInterface
      */
     public function predict(string $modelResource, array $body): array
     {
-        return $this->post($modelResource, $body, true);
+        return $this->post($modelResource, $body, 'predict');
     }
 
     /**
      * @param  array<string, mixed>  $body
      * @return array<string, mixed>
      */
-    private function post(string $modelResource, array $body, bool $isPredict): array
+    public function predictLongRunning(string $modelResource, array $body): array
+    {
+        return $this->post($modelResource, $body, 'predictLongRunning');
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    public function fetchPredictOperation(string $modelResource, array $body): array
+    {
+        return $this->post($modelResource, $body, 'fetchPredictOperation');
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    private function post(string $modelResource, array $body, string $action): array
     {
         $http = $this->config->http;
         $attempt = 0;
@@ -51,7 +69,7 @@ final class VertexHttpTransport implements VertexHttpTransportInterface
             $attempt++;
 
             try {
-                $response = $this->httpClient()->post($this->endpointUrl($modelResource, $isPredict), [
+                $response = $this->httpClient()->post($this->endpointUrl($modelResource, $action), [
                     'headers' => [
                         'Authorization' => 'Bearer '.$this->tokenProvider->fetch(),
                         'Accept' => 'application/json',
@@ -97,12 +115,11 @@ final class VertexHttpTransport implements VertexHttpTransportInterface
         }
     }
 
-    private function endpointUrl(string $modelResource, bool $isPredict): string
+    private function endpointUrl(string $modelResource, string $action): string
     {
         $endpoint = $this->config->resolvedApiEndpoint();
-        $action = $isPredict ? ':predict' : ':generateContent';
 
-        return rtrim($endpoint, '/')."/v1/projects/{$this->config->projectId}/locations/{$this->config->location}/{$modelResource}{$action}";
+        return rtrim($endpoint, '/')."/v1/projects/{$this->config->projectId}/locations/{$this->config->location}/{$modelResource}:{$action}";
     }
 
     private function httpClient(): Client

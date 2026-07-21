@@ -17,4 +17,16 @@ interface VertexHttpTransportInterface
      * @return array<string, mixed>
      */
     public function predict(string $modelResource, array $body): array;
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    public function predictLongRunning(string $modelResource, array $body): array;
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    public function fetchPredictOperation(string $modelResource, array $body): array;
 }

@@ -3,3 +3,5 @@
 /.phpunit.result.cache/
 /.pest/
 composer.lock
+.env.integration
+/storage/credentials/

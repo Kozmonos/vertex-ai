@@ -127,12 +127,16 @@ final class VertexGeminiTtsProvider implements TextToSpeechProvider
         };
     }
 
+    /**
+     * Cloud Text-to-Speech Gemini-TTS endpoint selection.
+     *
+     * @see https://cloud.google.com/text-to-speech/docs/gemini-tts#available_regions
+     */
     private function endpointUrl(): string
     {
-        $location = $this->config->location === 'global' ? 'us-central1' : $this->config->location;
-        $host = $location === 'global'
+        $host = $this->config->location === 'global'
             ? 'texttospeech.googleapis.com'
-            : "{$location}-texttospeech.googleapis.com";
+            : "{$this->config->location}-texttospeech.googleapis.com";
 
         return "https://{$host}/v1/text:synthesize";
     }

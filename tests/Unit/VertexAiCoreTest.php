@@ -94,6 +94,23 @@ it('appends staged reference images as fileData parts after the merged prompt', 
         ]);
 });
 
+it('builds gemini text batch requests with optional reference fileData', function () {
+    $request = VertexBatchRequestBuilder::geminiText(
+        systemPrompt: 'Answer briefly.',
+        userPrompt: 'What color dominates this image?',
+        referenceFileData: [
+            ['fileUri' => 'gs://bucket/ref.png', 'mimeType' => 'image/png'],
+        ],
+        maxOutputTokens: 16,
+        temperature: 0.0,
+    );
+
+    expect($request['systemInstruction']['parts'][0]['text'])->toBe('Answer briefly.')
+        ->and($request['contents'][0]['parts'])->toHaveCount(2)
+        ->and($request['contents'][0]['parts'][1]['fileData']['fileUri'])->toBe('gs://bucket/ref.png')
+        ->and($request['generationConfig']['maxOutputTokens'])->toBe(16);
+});
+
 it('exposes model-specific aspect ratios from config', function () {
     $registry = AiModelRegistry::fromDefaults();
 

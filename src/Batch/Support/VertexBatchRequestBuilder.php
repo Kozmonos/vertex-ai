@@ -59,6 +59,61 @@ final class VertexBatchRequestBuilder
     }
 
     /**
+     * @param  list<array{fileUri: string, mimeType: string}>  $referenceFileData
+     * @return array<string, mixed>
+     */
+    public static function geminiText(
+        string $systemPrompt,
+        string $userPrompt,
+        array $referenceFileData = [],
+        ?int $maxOutputTokens = null,
+        float $temperature = 0.0,
+        ?int $thinkingBudget = 0,
+    ): array {
+        $parts = [['text' => trim($userPrompt)]];
+
+        foreach ($referenceFileData as $reference) {
+            $fileUri = $reference['fileUri'];
+            $mimeType = $reference['mimeType'];
+
+            if ($fileUri === '' || $mimeType === '') {
+                continue;
+            }
+
+            $parts[] = [
+                'fileData' => [
+                    'fileUri' => $fileUri,
+                    'mimeType' => $mimeType,
+                ],
+            ];
+        }
+
+        $generationConfig = [
+            'responseMimeType' => 'text/plain',
+            'temperature' => $temperature,
+        ];
+
+        if ($maxOutputTokens !== null) {
+            $generationConfig['maxOutputTokens'] = $maxOutputTokens;
+        }
+
+        if ($thinkingBudget !== null) {
+            $generationConfig['thinkingConfig'] = ['thinkingBudget' => $thinkingBudget];
+        }
+
+        $request = [
+            'contents' => [['role' => 'user', 'parts' => $parts]],
+            'generationConfig' => $generationConfig,
+        ];
+
+        if (trim($systemPrompt) !== '') {
+            $request['systemInstruction'] = ['parts' => [['text' => trim($systemPrompt)]]];
+        }
+
+        return $request;
+    }
+
+    /**
      * @param  list<string>  $referenceUrls
      * @return array<string, mixed>
      */
@@ -81,33 +136,6 @@ final class VertexBatchRequestBuilder
             'parameters' => [
                 'aspectRatio' => $aspectRatio,
                 'sampleCount' => 1,
-            ],
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    public static function geminiTts(
-        string $text,
-        string $voiceName,
-        string $languageCode = 'en-US',
-        ?string $instruction = null,
-    ): array {
-        $prompt = $instruction !== null && trim($instruction) !== ''
-            ? trim($instruction)."\n\n".$text
-            : $text;
-
-        return [
-            'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
-            'generationConfig' => [
-                'responseModalities' => ['AUDIO'],
-                'speechConfig' => [
-                    'voiceConfig' => [
-                        'prebuiltVoiceConfig' => ['voiceName' => $voiceName],
-                    ],
-                    'languageCode' => $languageCode,
-                ],
             ],
         ];
     }
