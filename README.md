@@ -10,6 +10,8 @@ Framework-agnostic Vertex AI client for PHP: on-demand Gemini/Imagen/Veo, Google
 composer require kozmonos/vertex-ai
 ```
 
+Published on [Packagist](https://packagist.org/packages/kozmonos/vertex-ai). Path repositories are only needed when developing the package locally alongside a consuming app.
+
 ## Configuration
 
 Copy `config/vertex-ai.php` into your app or build `VertexConfig::fromArray()` manually:

@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.2.0] - 2026-07-21
+
+### Added
+
+- `AiCostCalculator` and `config/ai_pricing.php` for usage cost estimation.
+- Enum `label()` helpers across AI capability enums.
+- `AiProviderException` for provider-level errors.
+
+### Fixed
+
+- PSR-4 autoload for `AiUsageFrame` (split from `AiUsageContext.php`).
+
+## [1.1.0] - 2026-07-21
+
+### Added
+
+- Usage recording contracts (`UsageRecorder`, `AiUsageFrame`, `AiUsageContext`).
+- Batch pricing and dispatch mode enums.
+
+## [1.0.1] - 2026-07-21
+
+### Fixed
+
+- Initial stability fixes after v1.0.0 release.
+
+## [1.0.0] - 2026-07-21
+
+### Added
+
+- Framework-agnostic Vertex AI client: text, image, video, TTS, STT, and batch prediction.
+
+[1.2.0]: https://github.com/Kozmonos/vertex-ai/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/Kozmonos/vertex-ai/compare/v1.0.1...v1.1.0
+[1.0.1]: https://github.com/Kozmonos/vertex-ai/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/Kozmonos/vertex-ai/releases/tag/v1.0.0
