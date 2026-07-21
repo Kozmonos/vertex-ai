@@ -1,5 +1,6 @@
 {
     "name": "kozmonos/vertex-ai",
+    "version": "1.2.0",
     "description": "Vertex AI on-demand + batch pipeline for PHP",
     "type": "library",
     "license": "MIT",

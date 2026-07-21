@@ -6,6 +6,4 @@ namespace Kozmonos\VertexAi\Exceptions;
 
 use RuntimeException;
 
-class AiProviderException extends RuntimeException
-{
-}
+class AiProviderException extends RuntimeException {}

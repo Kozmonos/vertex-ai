@@ -4,14 +4,6 @@ declare(strict_types=1);
 
 namespace Kozmonos\VertexAi\Usage;
 
-final readonly class AiUsageFrame
-{
-    public function __construct(
-        public ?string $modelConfigKey = null,
-        public ?string $modelId = null,
-    ) {}
-}
-
 final class AiUsageContext
 {
     /** @var list<AiUsageFrame> */
@@ -34,6 +26,17 @@ final class AiUsageContext
         }
 
         return self::$stack[array_key_last(self::$stack)];
+    }
+
+    public static function set(AiUsageFrame $frame): void
+    {
+        if (self::$stack === []) {
+            self::push($frame);
+
+            return;
+        }
+
+        self::$stack[array_key_last(self::$stack)] = $frame;
     }
 
     /**
