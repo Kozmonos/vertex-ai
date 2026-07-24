@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kozmonos\VertexAi\Vertex;
 
+use Kozmonos\VertexAi\Contracts\ReferenceImageLoader;
 use Kozmonos\VertexAi\Contracts\VideoGenerationProvider;
 use Kozmonos\VertexAi\Contracts\VertexHttpTransportInterface;
 use Kozmonos\VertexAi\Data\VideoGenerationResult;
@@ -12,6 +13,12 @@ use Kozmonos\VertexAi\Support\AiModelRegistry;
 
 /**
  * Veo on Vertex uses predictLongRunning + fetchPredictOperation (not synchronous :predict).
+ *
+ * Source image options (image-to-video):
+ * - `source_image_url`: `gs://…` → sent as `gcsUri`; otherwise loaded via {@see ReferenceImageLoader}
+ *   and sent as `bytesBase64Encoded` (HTTP/MinIO/data URIs — same DX as image generation).
+ * - `source_image_base64` + `source_image_mime_type`: explicit bytes override.
+ * - `source_image_mime_type`: optional hint; required for `gs://` when mime cannot be guessed.
  *
  * @see https://cloud.google.com/vertex-ai/generative-ai/docs/video/generate-videos-from-text
  */
@@ -22,10 +29,14 @@ final class VertexVideoProvider implements VideoGenerationProvider
     public function __construct(
         private readonly VertexHttpTransportInterface $transport,
         private readonly AiModelRegistry $models,
+        private readonly ReferenceImageLoader $referenceImages,
         private readonly int $pollTimeoutSeconds = 900,
         private readonly int $pollSleepSeconds = self::DEFAULT_POLL_SLEEP_SECONDS,
     ) {}
 
+    /**
+     * @param  array<string, mixed>  $options
+     */
     public function generateVideo(
         string $prompt,
         string $modelId,
@@ -34,21 +45,14 @@ final class VertexVideoProvider implements VideoGenerationProvider
     ): VideoGenerationResult {
         $resolvedModel = $this->models->resolve('video', $modelId);
         $modelResource = "publishers/google/models/{$resolvedModel}";
-        $sourceImageUrl = is_string($options['source_image_url'] ?? null) ? trim($options['source_image_url']) : '';
-        $sourceImageMimeType = is_string($options['source_image_mime_type'] ?? null) ? trim($options['source_image_mime_type']) : '';
         $aspectRatio = is_string($options['aspect_ratio'] ?? null) ? trim($options['aspect_ratio']) : '';
         $generateAudio = (bool) ($options['generate_audio'] ?? false);
         $storageUri = is_string($options['storage_uri'] ?? null) ? trim($options['storage_uri']) : '';
 
         $instance = ['prompt' => $prompt];
+        $image = $this->resolveSourceImage($options);
 
-        if ($sourceImageUrl !== '') {
-            $image = ['gcsUri' => $sourceImageUrl];
-
-            if ($sourceImageMimeType !== '') {
-                $image['mimeType'] = $sourceImageMimeType;
-            }
-
+        if ($image !== null) {
             $instance['image'] = $image;
         }
 
@@ -76,6 +80,76 @@ final class VertexVideoProvider implements VideoGenerationProvider
             body: $body,
             durationSeconds: $durationSeconds,
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $options
+     * @return array{gcsUri: string, mimeType: string}|array{bytesBase64Encoded: string, mimeType: string}|null
+     */
+    private function resolveSourceImage(array $options): ?array
+    {
+        $explicitBase64 = is_string($options['source_image_base64'] ?? null) ? trim($options['source_image_base64']) : '';
+        $mimeHint = is_string($options['source_image_mime_type'] ?? null) ? trim($options['source_image_mime_type']) : '';
+        $sourceImageUrl = is_string($options['source_image_url'] ?? null) ? trim($options['source_image_url']) : '';
+
+        if ($explicitBase64 !== '') {
+            $mimeType = $mimeHint !== '' ? $mimeHint : 'image/png';
+
+            return [
+                'bytesBase64Encoded' => $explicitBase64,
+                'mimeType' => $mimeType,
+            ];
+        }
+
+        if ($sourceImageUrl === '') {
+            return null;
+        }
+
+        if (str_starts_with($sourceImageUrl, 'gs://')) {
+            $mimeType = $mimeHint !== '' ? $mimeHint : $this->guessMimeTypeFromPath($sourceImageUrl);
+
+            if ($mimeType === '') {
+                throw new VertexException(
+                    'Veo source image mimeType is required for gs:// URIs. Pass options.source_image_mime_type (e.g. image/png).',
+                );
+            }
+
+            return [
+                'gcsUri' => $sourceImageUrl,
+                'mimeType' => $mimeType,
+            ];
+        }
+
+        $read = $this->referenceImages->read($sourceImageUrl);
+        $mimeType = $mimeHint !== '' ? $mimeHint : trim($read['mime_type']);
+
+        if ($mimeType === '') {
+            throw new VertexException(
+                'Veo source image mimeType is empty after loading the URL. Pass options.source_image_mime_type or use a recognizable image.',
+            );
+        }
+
+        if ($read['bytes'] === '') {
+            throw new VertexException('Veo source image bytes are empty after loading the URL.');
+        }
+
+        return [
+            'bytesBase64Encoded' => base64_encode($read['bytes']),
+            'mimeType' => $mimeType,
+        ];
+    }
+
+    private function guessMimeTypeFromPath(string $path): string
+    {
+        $lower = strtolower($path);
+
+        return match (true) {
+            str_ends_with($lower, '.jpg'), str_ends_with($lower, '.jpeg') => 'image/jpeg',
+            str_ends_with($lower, '.webp') => 'image/webp',
+            str_ends_with($lower, '.gif') => 'image/gif',
+            str_ends_with($lower, '.png') => 'image/png',
+            default => '',
+        };
     }
 
     /**

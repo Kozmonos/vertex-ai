@@ -62,6 +62,39 @@ $result = $text->generateText(
 );
 ```
 
+## On-demand video (Veo)
+
+```php
+use Kozmonos\VertexAi\Support\HttpReferenceImageLoader;
+use Kozmonos\VertexAi\Vertex\VertexVideoProvider;
+
+$video = new VertexVideoProvider($transport, $registry, new HttpReferenceImageLoader($allowedHosts));
+
+// Text → video
+$result = $video->generateVideo(
+    prompt: 'A red balloon drifting over a city',
+    modelId: 'veo-3.1-fast-vertex',
+    durationSeconds: 4,
+    options: [
+        'aspect_ratio' => '16:9',
+        'storage_uri' => 'gs://my-bucket/veo-output/',
+    ],
+);
+
+// Image → video: HTTP/MinIO/data URIs are loaded via ReferenceImageLoader
+// (bytesBase64Encoded + mimeType). gs:// URIs are sent as gcsUri + mimeType.
+$result = $video->generateVideo(
+    prompt: 'Slow camera push-in',
+    modelId: 'veo-3.1-fast-vertex',
+    durationSeconds: 4,
+    options: [
+        'source_image_url' => 'https://cdn.example.com/frame.png',
+        // or: 'source_image_url' => 'gs://bucket/refs/frame.png',
+        // or: 'source_image_base64' => $base64, 'source_image_mime_type' => 'image/png',
+    ],
+);
+```
+
 ## Batch submit
 
 ```php

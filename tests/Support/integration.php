@@ -381,6 +381,7 @@ function liveVideoProvider(): VertexVideoProvider
     return new VertexVideoProvider(
         new VertexHttpTransport($config, new GoogleAuthTokenProvider($config)),
         liveModelRegistry(),
+        new HttpReferenceImageLoader([]),
     );
 }
 

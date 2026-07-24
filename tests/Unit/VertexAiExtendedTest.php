@@ -262,7 +262,14 @@ it('polls veo predict long running operations until a gcs uri is returned', func
     };
 
     $registry = new AiModelRegistry(require dirname(__DIR__, 2).'/config/vertex-ai.php');
-    $provider = new VertexVideoProvider($transport, $registry, pollSleepSeconds: 0);
+    $loader = new class implements \Kozmonos\VertexAi\Contracts\ReferenceImageLoader
+    {
+        public function read(string $url): array
+        {
+            throw new \RuntimeException("Unexpected reference image load for [{$url}].");
+        }
+    };
+    $provider = new VertexVideoProvider($transport, $registry, $loader, pollSleepSeconds: 0);
 
     $result = $provider->generateVideo(
         prompt: 'A red balloon',
@@ -277,3 +284,196 @@ it('polls veo predict long running operations until a gcs uri is returned', func
     expect($result->videoUrl)->toBe('gs://bucket/veo-output/sample_0.mp4')
         ->and($transport->fetchCalls)->toBe(1);
 });
+
+it('sends http source images as bytesBase64Encoded with mimeType', function (): void {
+    $transport = new class implements VertexHttpTransportInterface
+    {
+        /** @var array<string, mixed>|null */
+        public ?array $captured = null;
+
+        public function generateContent(string $modelResource, array $body): array
+        {
+            return [];
+        }
+
+        public function streamGenerateContent(string $modelResource, array $body): array
+        {
+            return [];
+        }
+
+        public function predict(string $modelResource, array $body): array
+        {
+            return [];
+        }
+
+        public function predictLongRunning(string $modelResource, array $body): array
+        {
+            $this->captured = $body;
+
+            return [
+                'name' => 'projects/demo/locations/us-central1/publishers/google/models/veo-3.1-fast-generate-001/operations/op-img',
+            ];
+        }
+
+        public function fetchPredictOperation(string $modelResource, array $body): array
+        {
+            return [
+                'done' => true,
+                'response' => [
+                    'videos' => [
+                        ['gcsUri' => 'gs://bucket/veo-output/from-image.mp4', 'mimeType' => 'video/mp4'],
+                    ],
+                ],
+            ];
+        }
+    };
+
+    $loader = new class implements \Kozmonos\VertexAi\Contracts\ReferenceImageLoader
+    {
+        public function read(string $url): array
+        {
+            expect($url)->toBe('https://cdn.example.com/frame.png');
+
+            return [
+                'mime_type' => 'image/png',
+                'bytes' => 'png-bytes',
+            ];
+        }
+    };
+
+    $registry = new AiModelRegistry(require dirname(__DIR__, 2).'/config/vertex-ai.php');
+    $provider = new VertexVideoProvider($transport, $registry, $loader, pollSleepSeconds: 0);
+
+    $provider->generateVideo(
+        prompt: 'Slow pan',
+        modelId: 'veo-3.1-fast-vertex',
+        durationSeconds: 4,
+        options: [
+            'source_image_url' => 'https://cdn.example.com/frame.png',
+        ],
+    );
+
+    expect($transport->captured['instances'][0]['image'] ?? null)->toBe([
+        'bytesBase64Encoded' => base64_encode('png-bytes'),
+        'mimeType' => 'image/png',
+    ]);
+});
+
+it('sends gs:// source images as gcsUri with mimeType', function (): void {
+    $transport = new class implements VertexHttpTransportInterface
+    {
+        /** @var array<string, mixed>|null */
+        public ?array $captured = null;
+
+        public function generateContent(string $modelResource, array $body): array
+        {
+            return [];
+        }
+
+        public function streamGenerateContent(string $modelResource, array $body): array
+        {
+            return [];
+        }
+
+        public function predict(string $modelResource, array $body): array
+        {
+            return [];
+        }
+
+        public function predictLongRunning(string $modelResource, array $body): array
+        {
+            $this->captured = $body;
+
+            return [
+                'name' => 'projects/demo/locations/us-central1/publishers/google/models/veo-3.1-fast-generate-001/operations/op-gcs',
+            ];
+        }
+
+        public function fetchPredictOperation(string $modelResource, array $body): array
+        {
+            return [
+                'done' => true,
+                'response' => [
+                    'videos' => [
+                        ['gcsUri' => 'gs://bucket/veo-output/from-gcs.mp4', 'mimeType' => 'video/mp4'],
+                    ],
+                ],
+            ];
+        }
+    };
+
+    $loader = new class implements \Kozmonos\VertexAi\Contracts\ReferenceImageLoader
+    {
+        public function read(string $url): array
+        {
+            throw new \RuntimeException('gs:// URIs must not be loaded via ReferenceImageLoader.');
+        }
+    };
+
+    $registry = new AiModelRegistry(require dirname(__DIR__, 2).'/config/vertex-ai.php');
+    $provider = new VertexVideoProvider($transport, $registry, $loader, pollSleepSeconds: 0);
+
+    $provider->generateVideo(
+        prompt: 'Slow pan',
+        modelId: 'veo-3.1-fast-vertex',
+        durationSeconds: 4,
+        options: [
+            'source_image_url' => 'gs://bucket/refs/frame.png',
+        ],
+    );
+
+    expect($transport->captured['instances'][0]['image'] ?? null)->toBe([
+        'gcsUri' => 'gs://bucket/refs/frame.png',
+        'mimeType' => 'image/png',
+    ]);
+});
+
+it('fails fast when gs:// source image mimeType cannot be resolved', function (): void {
+    $transport = new class implements VertexHttpTransportInterface
+    {
+        public function generateContent(string $modelResource, array $body): array
+        {
+            return [];
+        }
+
+        public function streamGenerateContent(string $modelResource, array $body): array
+        {
+            return [];
+        }
+
+        public function predict(string $modelResource, array $body): array
+        {
+            return [];
+        }
+
+        public function predictLongRunning(string $modelResource, array $body): array
+        {
+            throw new \RuntimeException('Should not reach Vertex.');
+        }
+
+        public function fetchPredictOperation(string $modelResource, array $body): array
+        {
+            return [];
+        }
+    };
+
+    $loader = new class implements \Kozmonos\VertexAi\Contracts\ReferenceImageLoader
+    {
+        public function read(string $url): array
+        {
+            return ['mime_type' => '', 'bytes' => ''];
+        }
+    };
+
+    $registry = new AiModelRegistry(require dirname(__DIR__, 2).'/config/vertex-ai.php');
+    $provider = new VertexVideoProvider($transport, $registry, $loader, pollSleepSeconds: 0);
+
+    $provider->generateVideo(
+        prompt: 'Slow pan',
+        modelId: 'veo-3.1-fast-vertex',
+        durationSeconds: 4,
+        options: [
+            'source_image_url' => 'gs://bucket/refs/frame',
+        ],
+    );
+})->throws(VertexException::class, 'mimeType is required for gs://');
